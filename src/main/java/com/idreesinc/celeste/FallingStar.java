@@ -9,15 +9,15 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitRunnable;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 
 import java.util.Random;
 
-public class FallingStar extends BukkitRunnable {
+public class FallingStar {
 
     private final Celeste celeste;
     private final Location location;
-    private final Location dropLoc;
+    private Location dropLoc;
     private final CelesteConfig config;
     private double y = 256;
     private boolean soundPlayed = false;
@@ -29,16 +29,21 @@ public class FallingStar extends BukkitRunnable {
         this.location = location;
         config = celeste.configManager.getConfigForWorld(location.getWorld().getName());
         sparkTimer = config.fallingStarsSparkTime;
-        dropLoc = new Location(location.getWorld(), location.getX(),
-                location.getWorld().getHighestBlockAt(location).getY() + 1, location.getZ());
+        // dropLoc is computed lazily on the region thread once the chunk is loaded
+        dropLoc = null;
     }
 
-    public void run() {
+    public void tick(ScheduledTask task) {
+        // Lazily compute drop location once the chunk is loaded and we are on the region thread
+        if (dropLoc == null) {
+            int highestY = location.getWorld().getHighestBlockAt(location).getY();
+            dropLoc = new Location(location.getWorld(), location.getX(), highestY + 1, location.getZ());
+        }
         double step = 1;
-        location.getWorld().spawnParticle(Particle.FIREWORKS_SPARK, location.getX(), y, location.getZ(),
+        location.getWorld().spawnParticle(Particle.FIREWORK, location.getX(), y, location.getZ(),
                 0,  0,  new Random().nextDouble(), 0,
                 0.2, null, true);
-        location.getWorld().spawnParticle(Particle.FIREWORKS_SPARK, location.getX(),
+        location.getWorld().spawnParticle(Particle.FIREWORK, location.getX(),
                 y + new Random().nextDouble() * step,
                 location.getZ(),
                 0,  0, -1, 0,
@@ -94,7 +99,7 @@ public class FallingStar extends BukkitRunnable {
             }
             sparkTimer--;
             if (sparkTimer <= 0) {
-                this.cancel();
+                task.cancel();
             }
         }
         y -= step;

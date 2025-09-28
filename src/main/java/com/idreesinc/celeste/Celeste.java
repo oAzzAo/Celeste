@@ -1,7 +1,7 @@
 package com.idreesinc.celeste;
 
+import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitRunnable;
 
 import com.idreesinc.celeste.commands.CommandCeleste;
 import com.idreesinc.celeste.commands.CommandFallingStar;
@@ -25,8 +25,10 @@ public class Celeste extends JavaPlugin {
         this.getCommand("fallingstar").setExecutor(new CommandFallingStar(this));
         configManager.processConfigs();
 
-        BukkitRunnable stargazingTask = new Astronomer(this);
-        stargazingTask.runTaskTimer(this, 0, 10);
+        Astronomer astronomer = new Astronomer(this);
+        Bukkit.getGlobalRegionScheduler().runAtFixedRate(this, task -> {
+            astronomer.tick();
+        }, 1L, 10L);
 
         checkForUpdates();
     }

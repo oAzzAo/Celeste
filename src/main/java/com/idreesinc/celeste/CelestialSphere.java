@@ -4,8 +4,8 @@ import com.idreesinc.celeste.config.CelesteConfig;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
+import org.bukkit.Bukkit;
 
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
@@ -42,12 +42,16 @@ public class CelestialSphere {
         Vector direction = new Vector(new Random().nextDouble() * 2 - 1, new Random().nextDouble() * -0.75d, new Random().nextDouble() * 2 - 1);
         direction.normalize();
         double speed = new Random().nextDouble() * 2 + 0.75;
-        location.getWorld().spawnParticle(Particle.FIREWORKS_SPARK, starLocation, 0, direction.getX(),
-                direction.getY(), direction.getZ(), speed, null, true);
-        if (new Random().nextDouble() >= 0.5) {
-            location.getWorld().spawnParticle(Particle.EXPLOSION_NORMAL, starLocation, 0, direction.getX(),
+
+        // Execute particle spawn on the region thread for the target location
+        Bukkit.getRegionScheduler().execute(celeste, starLocation, () -> {
+            location.getWorld().spawnParticle(Particle.FIREWORK, starLocation, 0, direction.getX(),
                     direction.getY(), direction.getZ(), speed, null, true);
-        }
+            if (new Random().nextDouble() >= 0.5) {
+                location.getWorld().spawnParticle(Particle.EXPLOSION, starLocation, 0, direction.getX(),
+                        direction.getY(), direction.getZ(), speed, null, true);
+            }
+        });
         if (celeste.getConfig().getBoolean("debug")) {
             celeste.getLogger().info("Shooting star at " + stringifyLocation(starLocation) + " in world " + starLocation.getWorld().getName());
         }
@@ -76,8 +80,19 @@ public class CelestialSphere {
             double z = w * Math.sin(t);
             target = new Location(location.getWorld(), location.getX() + x, location.getY(), location.getZ() + z);
         }
-        BukkitRunnable fallingStarTask = new FallingStar(celeste, target);
-        fallingStarTask.runTaskTimer(celeste, 0, 1);
+        // Ensure the chunk is loaded, then schedule the animation on the region thread
+        final Location scheduleLoc = target;
+        final int cx = scheduleLoc.getBlockX() >> 4;
+        final int cz = scheduleLoc.getBlockZ() >> 4;
+        scheduleLoc.getWorld().getChunkAtAsync(cx, cz).thenAccept(chunk -> {
+            // Run on the region thread for this location
+            Bukkit.getRegionScheduler().execute(celeste, scheduleLoc, () -> {
+                final FallingStar star = new FallingStar(celeste, scheduleLoc);
+                Bukkit.getRegionScheduler().runAtFixedRate(celeste, scheduleLoc, task -> {
+                    star.tick(task);
+                }, 1L, 1L);
+            });
+        });
         if (celeste.getConfig().getBoolean("debug")) {
             celeste.getLogger().info("Falling star at " + stringifyLocation(target) + " in world " + target.getWorld().getName());
         }
